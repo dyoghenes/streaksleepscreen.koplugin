@@ -1,0 +1,31 @@
+name: Build and publish plugin release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Package plugin folder
+        run: |
+          mkdir -p dist/streaksleepscreen.koplugin
+          git archive HEAD main.lua _meta.lua README.md LICENSE \
+            | tar -x -C dist/streaksleepscreen.koplugin
+          cd dist
+          zip -r ../streaksleepscreen.koplugin.zip streaksleepscreen.koplugin
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: streaksleepscreen.koplugin.zip
