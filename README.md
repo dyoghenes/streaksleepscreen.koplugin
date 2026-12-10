@@ -1,2 +1,27 @@
-# streaksleepscreen.koplugin
-A separate KOReader plugin that overlays a past-seven-days reading streak meter on the current book cover.
+# Streak Sleep Screen
+
+A standalone KOReader plugin that displays a seven-day reading meter over the current book cover on the sleep screen.
+
+The meter runs **oldest to newest**, with today at the right. A checkmark means reading activity was recorded for that local calendar day; a dash means none. The caption shows the current consecutive-day streak, allowing the streak to continue from yesterday if today has not been read yet.
+
+Example: `✓ ✓ ✓ ✓ ✓ – ✓` followed by `1 day streak`.
+
+## Installation
+
+1. Install the [Reading Insights plugin](https://github.com/peterboda236/readinginsights.koplugin) and this plugin in KOReader's `plugins/` directory.
+2. Restart KOReader.
+3. Select **Settings → Screen → Sleep screen → Wallpaper → Streak sleep screen**.
+
+You can also toggle it from **Tools → Streak sleep screen**, or assign its dispatcher action to a gesture. Choosing another sleep-screen wallpaper in KOReader disables this plugin's sleep screen.
+
+Reading activity comes from KOReader's `statistics.sqlite3` database. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
+
+## Notes
+
+- The plugin only reads the statistics database; it does not modify Reading Insights' files or settings.
+- If there is no cover available, the meter appears on a plain background.
+- Sleep-screen support depends on the device and KOReader build exposing the standard sleep-screen menu.
+
+## Development
+
+Lua source files target KOReader's Lua 5.1 runtime. The sleep-screen rendering and cover-loading behavior should be tested on a KOReader device or emulator.
