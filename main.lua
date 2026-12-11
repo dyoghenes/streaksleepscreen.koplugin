@@ -22,6 +22,9 @@ local DEFAULT_DAY_STYLE = "filled"
 local DEFAULT_DAY_RADIUS = 12
 local DEFAULT_CARD_RADIUS = 24
 local DEFAULT_DAY_GAP = 8
+local DEFAULT_DAY_FONT_SIZE = 24
+local DEFAULT_STREAK_FONT_SIZE = 24
+local DEFAULT_CARD_BORDER = 2
 local WEEKDAY_LABELS = {
     _("Su"), _("Mo"), _("Tu"), _("We"), _("Th"), _("Fr"), _("Sa"),
 }
@@ -183,8 +186,12 @@ function StreakScreen:paintTo(target, x, y)
     end
 
     local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " days streak")
-    local face = Font:getFace("infofont")
-    local caption = TextWidget:new{ text = streak_text, face = face, bold = true, fgcolor = foreground_color }
+    local day_font_size = readNumberSetting("day_font_size", DEFAULT_DAY_FONT_SIZE, 8, 48)
+    local streak_font_size = readNumberSetting("streak_font_size", DEFAULT_STREAK_FONT_SIZE, 8, 48)
+    local face = Font:getFace("infofont", day_font_size)
+    local weekday_face = Font:getFace("smallinfofont", day_font_size)
+    local streak_face = Font:getFace("infofont", streak_font_size)
+    local caption = TextWidget:new{ text = streak_text, face = streak_face, bold = true, fgcolor = foreground_color }
     local caption_size = caption:getSize()
     local pad = math.max(12, math.floor(self.width * 0.025))
     local day_gap = readNumberSetting("day_gap", DEFAULT_DAY_GAP, 0, 50)
@@ -192,11 +199,11 @@ function StreakScreen:paintTo(target, x, y)
     if day_style ~= "outlined" then day_style = DEFAULT_DAY_STYLE end
     local day_radius_setting = readNumberSetting("day_radius", DEFAULT_DAY_RADIUS, 0, 100)
     local card_radius_setting = readNumberSetting("card_radius", DEFAULT_CARD_RADIUS, 0, 100)
+    local card_border = readNumberSetting("card_border", DEFAULT_CARD_BORDER, 0, 10)
     local symbols = {}
     local symbol_height = 0
     local weekday_labels = {}
     local weekday_label_height = 0
-    local weekday_face = Font:getFace("smallinfofont")
     for i = 1, 7 do
         local symbol_color = day_style == "outlined" and foreground_color or card_color
         symbols[i] = TextWidget:new{
@@ -228,6 +235,10 @@ function StreakScreen:paintTo(target, x, y)
     local panel_x = x + math.floor((self.width - panel_w) / 2)
     local card_radius = math.min(card_radius_setting, math.floor(math.min(panel_w, panel_h) / 2))
     target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, card_color, card_radius)
+    if card_border > 0 then
+        target:paintBorder(panel_x, panel_y, panel_w, panel_h,
+            card_border, foreground_color, card_radius)
+    end
     local meter_x = x + math.floor((self.width - meter_width) / 2)
     for i = 1, 7 do
         local day_x = meter_x + (i - 1) * (day_size + day_gap)
@@ -398,6 +409,66 @@ local function createStreakSettingsMenuItems()
                     unit = "px",
                     callback = function(spin)
                         G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_gap", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
+        },
+        {
+            text = _("Day font size"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Day font size"),
+                    value = readNumberSetting("day_font_size", DEFAULT_DAY_FONT_SIZE, 8, 48),
+                    value_min = 8,
+                    value_max = 48,
+                    value_step = 1,
+                    value_hold_step = 5,
+                    unit = "pt",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_font_size", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
+        },
+        {
+            text = _("Streak font size"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Streak font size"),
+                    value = readNumberSetting("streak_font_size", DEFAULT_STREAK_FONT_SIZE, 8, 48),
+                    value_min = 8,
+                    value_max = 48,
+                    value_step = 1,
+                    value_hold_step = 5,
+                    unit = "pt",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "streak_font_size", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
+        },
+        {
+            text = _("Card border width"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Card border width"),
+                    value = readNumberSetting("card_border", DEFAULT_CARD_BORDER, 0, 10),
+                    value_min = 0,
+                    value_max = 10,
+                    value_step = 1,
+                    value_hold_step = 2,
+                    unit = "px",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_border", spin.value)
                         if touchmenu_instance then touchmenu_instance:updateItems() end
                     end,
                 })
