@@ -16,7 +16,7 @@ You can also toggle it from **Tools → More tools → Streak sleep screen**, or
 
 The seven-day reading meter and current streak come from KOReader's `statistics.sqlite3` database. The streak counts consecutive local calendar days with reading activity; it remains active through today or yesterday, matching Reading Insights' current-streak rules. The plugin flushes the active session before reading the history and uses the open book's cover, or the last opened book's cover from the file manager.
 
-Configure the day streak style, day and card corner radii, and spacing between days under **Settings → Screen → Sleep screen → Streak sleep screen settings** or **Tools → More tools → Streak sleep screen settings**. The streak card uses a white background in light mode and a black background in dark mode.
+Configure the day streak style, day and streak font sizes, day and card corner radii, card border width, and spacing between days under **Settings → Screen → Sleep screen → Streak sleep screen settings** or **Tools → More tools → Streak sleep screen settings**. The card border is 2 px by default. The streak card uses a white background in light mode and a black background in dark mode.
 
 ## Notes
 
