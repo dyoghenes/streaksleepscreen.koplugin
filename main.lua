@@ -185,6 +185,8 @@ function StreakScreen:paintTo(target, x, y)
     local caption = TextWidget:new{ text = streak_text, face = streak_face, bold = true, fgcolor = foreground_color }
     local caption_size = caption:getSize()
     local pad = math.max(12, math.floor(self.width * 0.025))
+    local card_padding_x = readNumberSetting("card_padding_x", pad, 0, 200)
+    local card_padding_y = readNumberSetting("card_padding_y", pad, 0, 200)
     local day_gap = readNumberSetting("day_gap", DEFAULT_DAY_GAP, 0, 50)
     local day_style = readSetting("day_style", DEFAULT_DAY_STYLE)
     if day_style ~= "outlined" then day_style = DEFAULT_DAY_STYLE end
@@ -224,7 +226,7 @@ function StreakScreen:paintTo(target, x, y)
     local weekday_label_gap = math.max(2, math.floor(day_size * 0.08))
     local meter_height = weekday_label_height + weekday_label_gap + day_size
     local gap = math.max(4, math.floor(meter_height * 0.2))
-    local panel_h = meter_height + caption_size.h + gap + pad * 2
+    local panel_h = meter_height + caption_size.h + gap + card_padding_y * 2
     local panel_margin = math.max(12, pad)
     local panel_y
     if card_position == "top" then
@@ -232,7 +234,8 @@ function StreakScreen:paintTo(target, x, y)
     else
         panel_y = y + self.height - panel_h - panel_margin
     end
-    local panel_w = math.min(self.width - 2 * pad, math.max(meter_width, caption_size.w) + 2 * pad)
+    local panel_w = math.min(self.width - 2 * pad,
+        math.max(meter_width, caption_size.w) + 2 * card_padding_x)
     local panel_x = x + math.floor((self.width - panel_w) / 2)
     local cover_x, cover_y, cover_width, cover_height = x, y, self.width, self.height
     if card_type == "inline" then
@@ -267,7 +270,7 @@ function StreakScreen:paintTo(target, x, y)
     local meter_x = x + math.floor((self.width - meter_width) / 2)
     for i = 1, 7 do
         local day_x = meter_x + (i - 1) * (day_size + day_gap)
-        local label_y = panel_y + pad
+        local label_y = panel_y + card_padding_y
         local label_size = weekday_labels[i]:getSize()
         weekday_labels[i]:paintTo(target,
             day_x + math.floor((day_size - label_size.w) / 2),
@@ -289,7 +292,8 @@ function StreakScreen:paintTo(target, x, y)
             day_y + math.floor((day_size - symbol_size.h) / 2))
         symbols[i]:free()
     end
-    caption:paintTo(target, x + math.floor((self.width - caption_size.w) / 2), panel_y + pad + meter_height + gap)
+    caption:paintTo(target, x + math.floor((self.width - caption_size.w) / 2),
+        panel_y + card_padding_y + meter_height + gap)
     caption:free()
 end
 
@@ -567,6 +571,48 @@ local function createStreakSettingsMenuItems()
                     end,
                 },
             },
+        },
+        {
+            text = _("Card left/right margin"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                local default_margin = math.max(12, math.floor(Screen:getWidth() * 0.025))
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Card left/right margin"),
+                    value = readNumberSetting("card_padding_x", default_margin, 0, 200),
+                    value_min = 0,
+                    value_max = 200,
+                    value_step = 1,
+                    value_hold_step = 5,
+                    unit = "px",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_padding_x", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
+        },
+        {
+            text = _("Card top/bottom margin"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                local default_margin = math.max(12, math.floor(Screen:getWidth() * 0.025))
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Card top/bottom margin"),
+                    value = readNumberSetting("card_padding_y", default_margin, 0, 200),
+                    value_min = 0,
+                    value_max = 200,
+                    value_step = 1,
+                    value_hold_step = 5,
+                    unit = "px",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_padding_y", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
         },
     }
 end
