@@ -341,6 +341,7 @@ end
 function StreakSleepScreen:addToMainMenu(menu_items)
     menu_items.streak_sleep_screen = {
         text = _("Streak sleep screen"),
+        sorting_hint = "more_tools",
         checked_func = function() return G_reader_settings:readSetting(SETTING) == SCREEN_TYPE end,
         callback = function()
             if G_reader_settings:readSetting(SETTING) == SCREEN_TYPE then
