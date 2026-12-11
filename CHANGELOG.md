@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update only the streak content at 00:01 local time and catch up when resuming.
+- Add weekend/current-day gray levels and an optional fire or checkmark streak icon.
+- Keep day boxes outlined and force inline cards to square corners with the cover background.
 - Make inline cards full-width, borderless, and fit the cover without cropping.
 - Add adjustable left/right and top/bottom margins inside the card.
 - Add a selectable black or white background behind the cover, defaulting to black.
