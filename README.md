@@ -1,8 +1,8 @@
 # Streak Sleep Screen
 
-A standalone KOReader plugin that displays a seven-day reading meter over the current book cover on the sleep screen.
+A standalone KOReader plugin that displays a seven-day reading meter over the current book cover on the sleep screen. The cover is scaled to fit the screen and keeps its original colors in night mode. Each day is shown in a rounded square, inside a rounded streak card.
 
-The meter runs **oldest to newest**, with today at the right. A checkmark means reading activity was recorded for that local calendar day; a dash means none. The caption shows the current consecutive-day streak, allowing the streak to continue from yesterday if today has not been read yet.
+The meter runs **oldest to newest**, with today at the right. A checkmark means reading activity was recorded for that local calendar day; a dash means none. The caption shows the current consecutive-day streak, allowing the streak to continue from yesterday if today has not been read yet. The streak is calculated from reading history beyond the seven days shown.
 
 Example: `✓ ✓ ✓ ✓ ✓ – ✓` followed by `1 day streak`.
 
@@ -14,7 +14,7 @@ Example: `✓ ✓ ✓ ✓ ✓ – ✓` followed by `1 day streak`.
 
 You can also toggle it from **Tools → Streak sleep screen**, or assign its dispatcher action to a gesture. Choosing another sleep-screen wallpaper in KOReader disables this plugin's sleep screen.
 
-Reading activity comes from KOReader's `statistics.sqlite3` database. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
+The seven-day reading meter comes from KOReader's `statistics.sqlite3` database. The current streak comes from Reading Insights' saved streak cache, so it uses the same streak calculation as that plugin instead of recalculating it here. Open Reading Insights to populate its cache. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
 
 ## Notes
 

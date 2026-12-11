@@ -10,6 +10,7 @@ local Widget = require("ui/widget/widget")
 local TextWidget = require("ui/widget/textwidget")
 local Font = require("ui/font")
 local Geom = require("ui/geometry")
+local RenderImage = require("ui/renderimage")
 local logger = require("logger")
 local _ = require("gettext")
 
@@ -25,9 +26,8 @@ local function localMidnight(offset)
     }
 end
 
--- Recent activity is deliberately queried only for the seven calendar days
--- shown. Days are returned oldest first; no fixed 86400-second stepping, so
--- local DST transitions do not shift the displayed dates.
+-- Read only the seven calendar days shown. No fixed 86400-second stepping,
+-- so local DST transitions do not shift the displayed dates.
 local function readWeek(ui)
     local flags = {}
     local dates = {}
@@ -66,15 +66,29 @@ local function readWeek(ui)
     end)
     if not ok then logger.warn("StreakSleepScreen: reading history query failed:", tostring(err)) end
 
-    -- The running streak can continue from yesterday if today has not been
-    -- read yet. Otherwise it starts with today and stops at the first missed day.
-    local i = flags[7] and 7 or 6
-    local streak = 0
-    while i >= 1 and flags[i] do
-        streak = streak + 1
-        i = i - 1
+    return flags
+end
+
+local function readReadingInsightsStreak()
+    local ok, streak_or_err = pcall(function()
+        local DataStorage = require("datastorage")
+        local LuaSettings = require("luasettings")
+        local path = DataStorage:getSettingsDir() .. "/readinginsights/cache/insights.lua"
+        local settings = LuaSettings:open(path)
+        if not settings then error("could not open Reading Insights cache") end
+        local stale_cache = settings:readSetting("stale_cache")
+        local streaks = type(stale_cache) == "table" and stale_cache.streaks
+        local streak = type(streaks) == "table" and streaks.current_days
+        if type(streak) ~= "number" then
+            error("current streak is missing from the Reading Insights cache")
+        end
+        return math.max(0, math.floor(streak))
+    end)
+    if not ok then
+        logger.warn("StreakSleepScreen: could not read Reading Insights streak:", tostring(streak_or_err))
+        return 0
     end
-    return flags, streak
+    return streak_or_err
 end
 
 local function currentBookFile(ui)
@@ -101,6 +115,17 @@ local function loadCover(ui)
     return bb
 end
 
+local function fitCover(cover, width, height)
+    if not cover then return nil end
+    local cover_width, cover_height = cover:getWidth(), cover:getHeight()
+    if cover_width <= 0 or cover_height <= 0 then return cover end
+
+    local scale = math.min(width / cover_width, height / cover_height)
+    local scaled_width = math.max(1, math.floor(cover_width * scale))
+    local scaled_height = math.max(1, math.floor(cover_height * scale))
+    return RenderImage:scaleBlitBuffer(cover, scaled_width, scaled_height)
+end
+
 local StreakScreen = Widget:extend{ cover = nil, flags = nil, streak = 0, width = 0, height = 0 }
 
 function StreakScreen:getSize()
@@ -118,28 +143,53 @@ function StreakScreen:paintTo(target, x, y)
             local dw = math.max(1, math.floor(cw * scale))
             local dh = math.max(1, math.floor(ch * scale))
             local dx, dy = math.floor((self.width - dw) / 2), math.floor((self.height - dh) / 2)
-            pcall(function() target:blitFrom(self.cover, x + dx, y + dy, 0, 0, dw, dh) end)
+            target:blitFrom(self.cover, x + dx, y + dy, 0, 0, dw, dh)
+            if Screen.night_mode then
+                target:invertRect(x + dx, y + dy, dw, dh)
+            end
         end
     end
 
-    local symbols = {}
-    for i = 1, 7 do symbols[i] = self.flags[i] and "✓" or "–" end
-    local line = table.concat(symbols, "  ")
-    local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " day streak")
+    local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " days streak")
     local face = Font:getFace("infofont")
-    local meter = TextWidget:new{ text = line, face = face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE }
     local caption = TextWidget:new{ text = streak_text, face = face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE }
-    local meter_size, caption_size = meter:getSize(), caption:getSize()
+    local caption_size = caption:getSize()
     local pad = math.max(12, math.floor(self.width * 0.025))
-    local gap = math.max(4, math.floor(meter_size.h * 0.2))
-    local panel_h = meter_size.h + caption_size.h + gap + pad * 2
+    local day_gap = math.max(3, math.floor(self.width * 0.008))
+    local symbols = {}
+    local symbol_height = 0
+    for i = 1, 7 do
+        symbols[i] = TextWidget:new{
+            text = self.flags[i] and "✓" or "–",
+            face = face,
+            bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local symbol_size = symbols[i]:getSize()
+        symbol_height = math.max(symbol_height, symbol_size.h)
+    end
+    local max_day_size = math.floor((self.width - 2 * pad - 6 * day_gap) / 7)
+    local day_size = math.max(1, math.min(math.max(24, symbol_height + 8), max_day_size))
+    local meter_width = 7 * day_size + 6 * day_gap
+    local meter_height = day_size
+    local gap = math.max(4, math.floor(meter_height * 0.2))
+    local panel_h = meter_height + caption_size.h + gap + pad * 2
     local panel_y = y + self.height - panel_h - math.max(12, pad)
-    local panel_w = math.min(self.width - 2 * pad, math.max(meter_size.w, caption_size.w) + 2 * pad)
+    local panel_w = math.min(self.width - 2 * pad, math.max(meter_width, caption_size.w) + 2 * pad)
     local panel_x = x + math.floor((self.width - panel_w) / 2)
-    target:paintRect(panel_x, panel_y, panel_w, panel_h, Blitbuffer.COLOR_BLACK)
-    meter:paintTo(target, x + math.floor((self.width - meter_size.w) / 2), panel_y + pad)
-    caption:paintTo(target, x + math.floor((self.width - caption_size.w) / 2), panel_y + pad + meter_size.h + gap)
-    meter:free()
+    target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, Blitbuffer.COLOR_BLACK, math.floor(pad / 2))
+    local meter_x = x + math.floor((self.width - meter_width) / 2)
+    for i = 1, 7 do
+        local day_x = meter_x + (i - 1) * (day_size + day_gap)
+        target:paintRoundedRect(day_x, panel_y + pad, day_size, day_size,
+            Blitbuffer.COLOR_WHITE, math.floor(day_size * 0.18))
+        local symbol_size = symbols[i]:getSize()
+        symbols[i]:paintTo(target,
+            day_x + math.floor((day_size - symbol_size.w) / 2),
+            panel_y + pad + math.floor((day_size - symbol_size.h) / 2))
+        symbols[i]:free()
+    end
+    caption:paintTo(target, x + math.floor((self.width - caption_size.w) / 2), panel_y + pad + meter_height + gap)
     caption:free()
 end
 
@@ -282,8 +332,9 @@ function StreakSleepScreen:onSuspend()
         Screen:clear()
         Screen:refreshFull(0, 0, Screen:getWidth(), Screen:getHeight())
     end
-    local flags, streak = readWeek(self.ui)
-    local cover = loadCover(self.ui)
+    local flags = readWeek(self.ui)
+    local streak = readReadingInsightsStreak()
+    local cover = fitCover(loadCover(self.ui), Screen:getWidth(), Screen:getHeight())
     self._screen = StreakScreen:new{
         flags = flags, streak = streak, cover = cover,
         width = Screen:getWidth(), height = Screen:getHeight(),
