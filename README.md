@@ -8,19 +8,19 @@ Example: `✓ ✓ ✓ ✓ ✓ – ✓` followed by `1 day streak`.
 
 ## Installation
 
-1. Install the [Reading Insights plugin](https://github.com/peterboda236/readinginsights.koplugin) and this plugin in KOReader's `plugins/` directory.
+1. Install this plugin in KOReader's `plugins/` directory.
 2. Restart KOReader.
 3. Select **Settings → Screen → Sleep screen → Wallpaper → Streak sleep screen**.
 
 You can also toggle it from **Tools → More tools → Streak sleep screen**, or assign its dispatcher action to a gesture. Choosing another sleep-screen wallpaper in KOReader disables this plugin's sleep screen.
 
-The seven-day reading meter comes from KOReader's `statistics.sqlite3` database. The current streak comes from Reading Insights' saved streak cache, so it uses the same streak calculation as that plugin instead of recalculating it here. Open Reading Insights to populate its cache. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
+The seven-day reading meter and current streak come from KOReader's `statistics.sqlite3` database. The streak counts consecutive local calendar days with reading activity; it remains active through today or yesterday, matching Reading Insights' current-streak rules. The plugin flushes the active session before reading the history and uses the open book's cover, or the last opened book's cover from the file manager.
 
 While reading a book, open **Tools → More tools → Streak sleep screen** to configure the day streak style, day and card corner radii, and spacing between days. The streak card uses a white background in light mode and a black background in dark mode.
 
 ## Notes
 
-- The plugin only reads the statistics database; it does not modify Reading Insights' files or settings.
+- The plugin only reads the statistics database; it does not modify other plugin files or settings.
 - If there is no cover available, the meter appears on a plain background.
 - Sleep-screen support depends on the device and KOReader build exposing the standard sleep-screen menu.
 

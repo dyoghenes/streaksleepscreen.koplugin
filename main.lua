@@ -43,11 +43,34 @@ local function localMidnight(offset)
     }
 end
 
--- Read only the seven calendar days shown. No fixed 86400-second stepping,
--- so local DST transitions do not shift the displayed dates.
+-- Match Reading Insights' current-streak start and consecutive-day rules.
+local function isConsecutiveDay(previous_day, current_day)
+    local year, month, day = previous_day:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    if not year then return false end
+    local previous_time = os.time{
+        year = tonumber(year), month = tonumber(month), day = tonumber(day),
+    }
+    return current_day == os.date("%Y-%m-%d", previous_time - 86400)
+end
+
+local function currentDayStreak(reading_days)
+    local today = os.date("%Y-%m-%d")
+    local yesterday = os.date("%Y-%m-%d", os.time() - 86400)
+    if reading_days[1] ~= today and reading_days[1] ~= yesterday then return 0 end
+
+    local streak = 1
+    for i = 2, #reading_days do
+        if not isConsecutiveDay(reading_days[i - 1], reading_days[i]) then break end
+        streak = streak + 1
+    end
+    return streak
+end
+
+-- Use calendar-day arithmetic for the seven displayed flags to handle DST.
 local function readWeek(ui)
     local flags = {}
     local dates = {}
+    local reading_days = {}
     for i = 1, 7 do
         local day = os.date("%Y-%m-%d", localMidnight(i - 7))
         dates[i] = day
@@ -65,15 +88,17 @@ local function readWeek(ui)
         if not conn then return end
         local stmt
         local query_ok, query_err = pcall(function()
-            stmt = conn:prepare(string.format(
-                "SELECT DISTINCT date(start_time, 'unixepoch', 'localtime') " ..
-                "FROM page_stat WHERE start_time >= %d",
-                math.floor(localMidnight(-6))))
-            if not stmt then error("could not prepare recent-reading query") end
+            stmt = conn:prepare(
+                "SELECT DISTINCT date(start_time, 'unixepoch', 'localtime') AS day " ..
+                "FROM page_stat ORDER BY day DESC")
+            if not stmt then error("could not prepare reading-days query") end
             for row in stmt:rows() do
                 local day = row[1]
-                for i = 1, 7 do
-                    if day == dates[i] then flags[i] = true; break end
+                if day then
+                    reading_days[#reading_days + 1] = day
+                    for i = 1, 7 do
+                        if day == dates[i] then flags[i] = true; break end
+                    end
                 end
             end
         end)
@@ -83,29 +108,7 @@ local function readWeek(ui)
     end)
     if not ok then logger.warn("StreakSleepScreen: reading history query failed:", tostring(err)) end
 
-    return flags
-end
-
-local function readReadingInsightsStreak()
-    local ok, streak_or_err = pcall(function()
-        local DataStorage = require("datastorage")
-        local LuaSettings = require("luasettings")
-        local path = DataStorage:getSettingsDir() .. "/readinginsights/cache/insights.lua"
-        local settings = LuaSettings:open(path)
-        if not settings then error("could not open Reading Insights cache") end
-        local stale_cache = settings:readSetting("stale_cache")
-        local streaks = type(stale_cache) == "table" and stale_cache.streaks
-        local streak = type(streaks) == "table" and streaks.current_days
-        if type(streak) ~= "number" then
-            error("current streak is missing from the Reading Insights cache")
-        end
-        return math.max(0, math.floor(streak))
-    end)
-    if not ok then
-        logger.warn("StreakSleepScreen: could not read Reading Insights streak:", tostring(streak_or_err))
-        return 0
-    end
-    return streak_or_err
+    return flags, currentDayStreak(reading_days)
 end
 
 local function currentBookFile(ui)
@@ -453,8 +456,7 @@ function StreakSleepScreen:onSuspend()
         Screen:clear()
         Screen:refreshFull(0, 0, Screen:getWidth(), Screen:getHeight())
     end
-    local flags = readWeek(self.ui)
-    local streak = readReadingInsightsStreak()
+    local flags, streak = readWeek(self.ui)
     local cover = fitCover(loadCover(self.ui), Screen:getWidth(), Screen:getHeight())
     self._screen = StreakScreen:new{
         flags = flags, streak = streak, cover = cover,
