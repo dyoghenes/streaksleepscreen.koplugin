@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a selectable black or white background behind the cover, defaulting to black.
 - Add top/bottom card positioning and overlay/inline layout settings.
 - Add adjustable day and streak font sizes and card border width.
 - Expose settings alongside the sleep-screen selector and in the Tools menu.

@@ -27,6 +27,7 @@ local DEFAULT_STREAK_FONT_SIZE = 24
 local DEFAULT_CARD_BORDER = 2
 local DEFAULT_CARD_POSITION = "bottom"
 local DEFAULT_CARD_TYPE = "overlay"
+local DEFAULT_BACKGROUND_COLOR = "black"
 local WEEKDAY_LABELS = {
     _("Su"), _("Mo"), _("Tu"), _("We"), _("Th"), _("Fr"), _("Sa"),
 }
@@ -170,8 +171,10 @@ function StreakScreen:paintTo(target, x, y)
     local is_dark = Screen.night_mode
     local card_color = is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
     local foreground_color = is_dark and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+    local background_color = readSetting("background_color", DEFAULT_BACKGROUND_COLOR)
+    if background_color ~= "white" then background_color = DEFAULT_BACKGROUND_COLOR end
     target:paintRect(x, y, self.width, self.height,
-        is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE)
+        background_color == "white" and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK)
 
     local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " days streak")
     local day_font_size = readNumberSetting("day_font_size", DEFAULT_DAY_FONT_SIZE, 8, 48)
@@ -538,6 +541,29 @@ local function createStreakSettingsMenuItems()
                     end,
                     callback = function()
                         G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_type", "inline")
+                    end,
+                },
+            },
+        },
+        {
+            text = _("Background color"),
+            sub_item_table = {
+                {
+                    text = _("Black"),
+                    checked_func = function()
+                        return readSetting("background_color", DEFAULT_BACKGROUND_COLOR) == "black"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "background_color", "black")
+                    end,
+                },
+                {
+                    text = _("White"),
+                    checked_func = function()
+                        return readSetting("background_color", DEFAULT_BACKGROUND_COLOR) == "white"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "background_color", "white")
                     end,
                 },
             },
