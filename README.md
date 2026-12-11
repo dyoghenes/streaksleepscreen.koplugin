@@ -14,7 +14,7 @@ Example: `✓ ✓ ✓ ✓ ✓ – ✓` followed by `1 day streak`.
 
 You can also toggle it from **Tools → Streak sleep screen**, or assign its dispatcher action to a gesture. Choosing another sleep-screen wallpaper in KOReader disables this plugin's sleep screen.
 
-Reading activity comes from KOReader's `statistics.sqlite3` database. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
+The seven-day reading meter comes from KOReader's `statistics.sqlite3` database. The current streak comes from Reading Insights' saved streak cache, so it uses the same streak calculation as that plugin instead of recalculating it here. Open Reading Insights to populate its cache. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
 
 ## Notes
 
