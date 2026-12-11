@@ -25,6 +25,8 @@ local DEFAULT_DAY_GAP = 8
 local DEFAULT_DAY_FONT_SIZE = 24
 local DEFAULT_STREAK_FONT_SIZE = 24
 local DEFAULT_CARD_BORDER = 2
+local DEFAULT_CARD_POSITION = "bottom"
+local DEFAULT_CARD_TYPE = "overlay"
 local WEEKDAY_LABELS = {
     _("Su"), _("Mo"), _("Tu"), _("We"), _("Th"), _("Fr"), _("Sa"),
 }
@@ -171,20 +173,6 @@ function StreakScreen:paintTo(target, x, y)
     target:paintRect(x, y, self.width, self.height,
         is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE)
 
-    if self.cover then
-        local cw, ch = self.cover:getWidth(), self.cover:getHeight()
-        if cw > 0 and ch > 0 then
-            local scale = math.min(self.width / cw, self.height / ch)
-            local dw = math.max(1, math.floor(cw * scale))
-            local dh = math.max(1, math.floor(ch * scale))
-            local dx, dy = math.floor((self.width - dw) / 2), math.floor((self.height - dh) / 2)
-            target:blitFrom(self.cover, x + dx, y + dy, 0, 0, dw, dh)
-            if Screen.night_mode then
-                target:invertRect(x + dx, y + dy, dw, dh)
-            end
-        end
-    end
-
     local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " days streak")
     local day_font_size = readNumberSetting("day_font_size", DEFAULT_DAY_FONT_SIZE, 8, 48)
     local streak_font_size = readNumberSetting("streak_font_size", DEFAULT_STREAK_FONT_SIZE, 8, 48)
@@ -200,6 +188,10 @@ function StreakScreen:paintTo(target, x, y)
     local day_radius_setting = readNumberSetting("day_radius", DEFAULT_DAY_RADIUS, 0, 100)
     local card_radius_setting = readNumberSetting("card_radius", DEFAULT_CARD_RADIUS, 0, 100)
     local card_border = readNumberSetting("card_border", DEFAULT_CARD_BORDER, 0, 10)
+    local card_position = readSetting("card_position", DEFAULT_CARD_POSITION)
+    if card_position ~= "top" then card_position = "bottom" end
+    local card_type = readSetting("card_type", DEFAULT_CARD_TYPE)
+    if card_type ~= "inline" then card_type = DEFAULT_CARD_TYPE end
     local symbols = {}
     local symbol_height = 0
     local weekday_labels = {}
@@ -230,9 +222,39 @@ function StreakScreen:paintTo(target, x, y)
     local meter_height = weekday_label_height + weekday_label_gap + day_size
     local gap = math.max(4, math.floor(meter_height * 0.2))
     local panel_h = meter_height + caption_size.h + gap + pad * 2
-    local panel_y = y + self.height - panel_h - math.max(12, pad)
+    local panel_margin = math.max(12, pad)
+    local panel_y
+    if card_position == "top" then
+        panel_y = y + panel_margin
+    else
+        panel_y = y + self.height - panel_h - panel_margin
+    end
     local panel_w = math.min(self.width - 2 * pad, math.max(meter_width, caption_size.w) + 2 * pad)
     local panel_x = x + math.floor((self.width - panel_w) / 2)
+    local cover_x, cover_y, cover_width, cover_height = x, y, self.width, self.height
+    if card_type == "inline" then
+        cover_y = y + panel_margin
+        cover_height = self.height - 2 * panel_margin - panel_h
+        if card_position == "top" then
+            panel_y = cover_y
+            cover_y = panel_y + panel_h
+        else
+            panel_y = y + self.height - panel_h - panel_margin
+        end
+        cover_height = math.max(1, cover_height)
+    end
+    if self.cover then
+        local cw, ch = self.cover:getWidth(), self.cover:getHeight()
+        if cw > 0 and ch > 0 then
+            local scale = math.min(cover_width / cw, cover_height / ch)
+            local dw = math.max(1, math.floor(cw * scale))
+            local dh = math.max(1, math.floor(ch * scale))
+            local dx = math.floor((cover_width - dw) / 2)
+            local dy = math.floor((cover_height - dh) / 2)
+            target:blitFrom(self.cover, cover_x + dx, cover_y + dy, 0, 0, dw, dh)
+            if is_dark then target:invertRect(cover_x + dx, cover_y + dy, dw, dh) end
+        end
+    end
     local card_radius = math.min(card_radius_setting, math.floor(math.min(panel_w, panel_h) / 2))
     target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, card_color, card_radius)
     if card_border > 0 then
@@ -473,6 +495,52 @@ local function createStreakSettingsMenuItems()
                     end,
                 })
             end,
+        },
+        {
+            text = _("Card position"),
+            sub_item_table = {
+                {
+                    text = _("Top"),
+                    checked_func = function()
+                        return readSetting("card_position", DEFAULT_CARD_POSITION) == "top"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_position", "top")
+                    end,
+                },
+                {
+                    text = _("Bottom"),
+                    checked_func = function()
+                        return readSetting("card_position", DEFAULT_CARD_POSITION) == "bottom"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_position", "bottom")
+                    end,
+                },
+            },
+        },
+        {
+            text = _("Card type"),
+            sub_item_table = {
+                {
+                    text = _("Overlay"),
+                    checked_func = function()
+                        return readSetting("card_type", DEFAULT_CARD_TYPE) == "overlay"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_type", "overlay")
+                    end,
+                },
+                {
+                    text = _("Inline"),
+                    checked_func = function()
+                        return readSetting("card_type", DEFAULT_CARD_TYPE) == "inline"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_type", "inline")
+                    end,
+                },
+            },
         },
     }
 end
