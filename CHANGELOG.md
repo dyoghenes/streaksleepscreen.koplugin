@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Make inline cards full-width, borderless, and fit the cover without cropping.
 - Add adjustable left/right and top/bottom margins inside the card.
 - Add a selectable black or white background behind the cover, defaulting to black.
 - Add top/bottom card positioning and overlay/inline layout settings.

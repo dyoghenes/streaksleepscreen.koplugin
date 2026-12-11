@@ -147,17 +147,6 @@ local function loadCover(ui)
     return bb
 end
 
-local function fitCover(cover, width, height)
-    if not cover then return nil end
-    local cover_width, cover_height = cover:getWidth(), cover:getHeight()
-    if cover_width <= 0 or cover_height <= 0 then return cover end
-
-    local scale = math.min(width / cover_width, height / cover_height)
-    local scaled_width = math.max(1, math.floor(cover_width * scale))
-    local scaled_height = math.max(1, math.floor(cover_height * scale))
-    return RenderImage:scaleBlitBuffer(cover, scaled_width, scaled_height)
-end
-
 local StreakScreen = Widget:extend{
     cover = nil, flags = nil, weekdays = nil, streak = 0, width = 0, height = 0,
 }
@@ -234,8 +223,8 @@ function StreakScreen:paintTo(target, x, y)
     else
         panel_y = y + self.height - panel_h - panel_margin
     end
-    local panel_w = math.min(self.width - 2 * pad,
-        math.max(meter_width, caption_size.w) + 2 * card_padding_x)
+    local panel_w = card_type == "inline" and self.width
+        or math.min(self.width - 2 * pad, math.max(meter_width, caption_size.w) + 2 * card_padding_x)
     local panel_x = x + math.floor((self.width - panel_w) / 2)
     local cover_x, cover_y, cover_width, cover_height = x, y, self.width, self.height
     if card_type == "inline" then
@@ -257,13 +246,15 @@ function StreakScreen:paintTo(target, x, y)
             local dh = math.max(1, math.floor(ch * scale))
             local dx = math.floor((cover_width - dw) / 2)
             local dy = math.floor((cover_height - dh) / 2)
-            target:blitFrom(self.cover, cover_x + dx, cover_y + dy, 0, 0, dw, dh)
+            local scaled_cover = RenderImage:scaleBlitBuffer(self.cover, dw, dh)
+            target:blitFrom(scaled_cover, cover_x + dx, cover_y + dy, 0, 0, dw, dh)
             if is_dark then target:invertRect(cover_x + dx, cover_y + dy, dw, dh) end
+            scaled_cover:free()
         end
     end
     local card_radius = math.min(card_radius_setting, math.floor(math.min(panel_w, panel_h) / 2))
     target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, card_color, card_radius)
-    if card_border > 0 then
+    if card_type ~= "inline" and card_border > 0 then
         target:paintBorder(panel_x, panel_y, panel_w, panel_h,
             card_border, foreground_color, card_radius)
     end
@@ -713,7 +704,7 @@ function StreakSleepScreen:onSuspend()
         Screen:refreshFull(0, 0, Screen:getWidth(), Screen:getHeight())
     end
     local flags, streak, weekdays = readWeek(self.ui)
-    local cover = fitCover(loadCover(self.ui), Screen:getWidth(), Screen:getHeight())
+    local cover = loadCover(self.ui)
     self._screen = StreakScreen:new{
         flags = flags, streak = streak, weekdays = weekdays, cover = cover,
         width = Screen:getWidth(), height = Screen:getHeight(),
