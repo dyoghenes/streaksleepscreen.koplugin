@@ -17,6 +17,23 @@ local _ = require("gettext")
 local Screen = Device.screen
 local SCREEN_TYPE = "streaksleepscreen"
 local SETTING = "screensaver_type"
+local SETTINGS_PREFIX = "streaksleepscreen_"
+local DEFAULT_DAY_STYLE = "filled"
+local DEFAULT_DAY_RADIUS = 12
+local DEFAULT_CARD_RADIUS = 24
+local DEFAULT_DAY_GAP = 8
+
+local function readSetting(name, default)
+    local value = G_reader_settings:readSetting(SETTINGS_PREFIX .. name)
+    if type(value) ~= "number" and type(value) ~= "string" then return default end
+    return value
+end
+
+local function readNumberSetting(name, default, minimum, maximum)
+    local value = readSetting(name, default)
+    if type(value) ~= "number" then return default end
+    return math.max(minimum, math.min(maximum, math.floor(value)))
+end
 
 local function localMidnight(offset)
     local now = os.date("*t")
@@ -134,7 +151,11 @@ end
 
 function StreakScreen:paintTo(target, x, y)
     self.dimen = Geom:new{ x = x, y = y, w = self.width, h = self.height }
-    target:paintRect(x, y, self.width, self.height, Blitbuffer.COLOR_WHITE)
+    local is_dark = Screen.night_mode
+    local card_color = is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
+    local foreground_color = is_dark and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+    target:paintRect(x, y, self.width, self.height,
+        is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE)
 
     if self.cover then
         local cw, ch = self.cover:getWidth(), self.cover:getHeight()
@@ -152,18 +173,23 @@ function StreakScreen:paintTo(target, x, y)
 
     local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " days streak")
     local face = Font:getFace("infofont")
-    local caption = TextWidget:new{ text = streak_text, face = face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE }
+    local caption = TextWidget:new{ text = streak_text, face = face, bold = true, fgcolor = foreground_color }
     local caption_size = caption:getSize()
     local pad = math.max(12, math.floor(self.width * 0.025))
-    local day_gap = math.max(3, math.floor(self.width * 0.008))
+    local day_gap = readNumberSetting("day_gap", DEFAULT_DAY_GAP, 0, 50)
+    local day_style = readSetting("day_style", DEFAULT_DAY_STYLE)
+    if day_style ~= "outlined" then day_style = DEFAULT_DAY_STYLE end
+    local day_radius_setting = readNumberSetting("day_radius", DEFAULT_DAY_RADIUS, 0, 100)
+    local card_radius_setting = readNumberSetting("card_radius", DEFAULT_CARD_RADIUS, 0, 100)
     local symbols = {}
     local symbol_height = 0
     for i = 1, 7 do
+        local symbol_color = day_style == "outlined" and foreground_color or card_color
         symbols[i] = TextWidget:new{
             text = self.flags[i] and "✓" or "–",
             face = face,
             bold = true,
-            fgcolor = Blitbuffer.COLOR_BLACK,
+            fgcolor = symbol_color,
         }
         local symbol_size = symbols[i]:getSize()
         symbol_height = math.max(symbol_height, symbol_size.h)
@@ -177,12 +203,21 @@ function StreakScreen:paintTo(target, x, y)
     local panel_y = y + self.height - panel_h - math.max(12, pad)
     local panel_w = math.min(self.width - 2 * pad, math.max(meter_width, caption_size.w) + 2 * pad)
     local panel_x = x + math.floor((self.width - panel_w) / 2)
-    target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, Blitbuffer.COLOR_BLACK, math.floor(pad / 2))
+    local card_radius = math.min(card_radius_setting, math.floor(math.min(panel_w, panel_h) / 2))
+    target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, card_color, card_radius)
     local meter_x = x + math.floor((self.width - meter_width) / 2)
     for i = 1, 7 do
         local day_x = meter_x + (i - 1) * (day_size + day_gap)
-        target:paintRoundedRect(day_x, panel_y + pad, day_size, day_size,
-            Blitbuffer.COLOR_WHITE, math.floor(day_size * 0.18))
+        local day_y = panel_y + pad
+        local day_radius = math.min(day_radius_setting, math.floor(day_size / 2))
+        if day_style == "outlined" then
+            local border_size = math.max(1, math.floor(day_size * 0.04))
+            target:paintBorder(day_x, day_y, day_size, day_size,
+                border_size, foreground_color, day_radius)
+        else
+            target:paintRoundedRect(day_x, day_y, day_size, day_size,
+                foreground_color, day_radius)
+        end
         local symbol_size = symbols[i]:getSize()
         symbols[i]:paintTo(target,
             day_x + math.floor((day_size - symbol_size.w) / 2),
@@ -314,6 +349,91 @@ function StreakSleepScreen:addToMainMenu(menu_items)
                 G_reader_settings:saveSetting(SETTING, SCREEN_TYPE)
             end
         end,
+        sub_item_table = {
+            {
+                text = _("Day streak style"),
+                sub_item_table = {
+                    {
+                        text = _("Filled"),
+                        checked_func = function()
+                            return readSetting("day_style", DEFAULT_DAY_STYLE) == "filled"
+                        end,
+                        callback = function()
+                            G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_style", "filled")
+                        end,
+                    },
+                    {
+                        text = _("Outlined"),
+                        checked_func = function()
+                            return readSetting("day_style", DEFAULT_DAY_STYLE) == "outlined"
+                        end,
+                        callback = function()
+                            G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_style", "outlined")
+                        end,
+                    },
+                },
+            },
+            {
+                text = _("Day streak corner radius"),
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    local SpinWidget = require("ui/widget/spinwidget")
+                    UIManager:show(SpinWidget:new{
+                        title_text = _("Day streak corner radius"),
+                        value = readNumberSetting("day_radius", DEFAULT_DAY_RADIUS, 0, 100),
+                        value_min = 0,
+                        value_max = 100,
+                        value_step = 1,
+                        value_hold_step = 5,
+                        unit = "px",
+                        callback = function(spin)
+                            G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_radius", spin.value)
+                            if touchmenu_instance then touchmenu_instance:updateItems() end
+                        end,
+                    })
+                end,
+            },
+            {
+                text = _("Card corner radius"),
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    local SpinWidget = require("ui/widget/spinwidget")
+                    UIManager:show(SpinWidget:new{
+                        title_text = _("Card corner radius"),
+                        value = readNumberSetting("card_radius", DEFAULT_CARD_RADIUS, 0, 100),
+                        value_min = 0,
+                        value_max = 100,
+                        value_step = 1,
+                        value_hold_step = 5,
+                        unit = "px",
+                        callback = function(spin)
+                            G_reader_settings:saveSetting(SETTINGS_PREFIX .. "card_radius", spin.value)
+                            if touchmenu_instance then touchmenu_instance:updateItems() end
+                        end,
+                    })
+                end,
+            },
+            {
+                text = _("Distance between day streaks"),
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    local SpinWidget = require("ui/widget/spinwidget")
+                    UIManager:show(SpinWidget:new{
+                        title_text = _("Distance between day streaks"),
+                        value = readNumberSetting("day_gap", DEFAULT_DAY_GAP, 0, 50),
+                        value_min = 0,
+                        value_max = 50,
+                        value_step = 1,
+                        value_hold_step = 5,
+                        unit = "px",
+                        callback = function(spin)
+                            G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_gap", spin.value)
+                            if touchmenu_instance then touchmenu_instance:updateItems() end
+                        end,
+                    })
+                end,
+            },
+        },
     }
 end
 

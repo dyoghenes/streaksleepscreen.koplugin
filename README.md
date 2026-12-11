@@ -16,6 +16,8 @@ You can also toggle it from **Tools → Streak sleep screen**, or assign its dis
 
 The seven-day reading meter comes from KOReader's `statistics.sqlite3` database. The current streak comes from Reading Insights' saved streak cache, so it uses the same streak calculation as that plugin instead of recalculating it here. Open Reading Insights to populate its cache. The plugin flushes the active session before reading the recent days and uses the open book's cover, or the last opened book's cover from the file manager.
 
+Open **Tools → Streak sleep screen** to configure the day streak style, day and card corner radii, and spacing between days. The streak card uses a white background in light mode and a black background in dark mode.
+
 ## Notes
 
 - The plugin only reads the statistics database; it does not modify Reading Insights' files or settings.
