@@ -1,8 +1,8 @@
 # Streak Sleep Screen
 
-A standalone KOReader plugin that displays a seven-day reading meter over the current book cover on the sleep screen.
+A standalone KOReader plugin that displays a seven-day reading meter over the current book cover on the sleep screen. The cover is scaled to fit the screen and keeps its original colors in night mode. Each day is shown in a rounded square, inside a rounded streak card.
 
-The meter runs **oldest to newest**, with today at the right. A checkmark means reading activity was recorded for that local calendar day; a dash means none. The caption shows the current consecutive-day streak, allowing the streak to continue from yesterday if today has not been read yet.
+The meter runs **oldest to newest**, with today at the right. A checkmark means reading activity was recorded for that local calendar day; a dash means none. The caption shows the current consecutive-day streak, allowing the streak to continue from yesterday if today has not been read yet. The streak is calculated from reading history beyond the seven days shown.
 
 Example: `✓ ✓ ✓ ✓ ✓ – ✓` followed by `1 day streak`.
 
