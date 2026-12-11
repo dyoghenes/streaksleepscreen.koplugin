@@ -18,7 +18,6 @@ local Screen = Device.screen
 local SCREEN_TYPE = "streaksleepscreen"
 local SETTING = "screensaver_type"
 local SETTINGS_PREFIX = "streaksleepscreen_"
-local DEFAULT_DAY_STYLE = "filled"
 local DEFAULT_DAY_RADIUS = 12
 local DEFAULT_CARD_RADIUS = 24
 local DEFAULT_DAY_GAP = 8
@@ -28,6 +27,9 @@ local DEFAULT_CARD_BORDER = 2
 local DEFAULT_CARD_POSITION = "bottom"
 local DEFAULT_CARD_TYPE = "overlay"
 local DEFAULT_BACKGROUND_COLOR = "black"
+local DEFAULT_WEEKEND_GREY = 25
+local DEFAULT_CURRENT_DAY_GREY = 75
+local DEFAULT_STREAK_ICON = "fire"
 local WEEKDAY_LABELS = {
     _("Su"), _("Mo"), _("Tu"), _("We"), _("Th"), _("Fr"), _("Sa"),
 }
@@ -80,13 +82,15 @@ local function readWeek(ui)
     local flags = {}
     local dates = {}
     local weekdays = {}
+    local weekday_indices = {}
     local reading_days = {}
     for i = 1, 7 do
         local timestamp = localMidnight(i - 7)
         local day = os.date("%Y-%m-%d", timestamp)
         dates[i] = day
         flags[i] = false
-        weekdays[i] = WEEKDAY_LABELS[tonumber(os.date("%w", timestamp)) + 1]
+        weekday_indices[i] = tonumber(os.date("%w", timestamp)) + 1
+        weekdays[i] = WEEKDAY_LABELS[weekday_indices[i]]
     end
 
     local stats = ui and ui.statistics
@@ -120,7 +124,7 @@ local function readWeek(ui)
     end)
     if not ok then logger.warn("StreakSleepScreen: reading history query failed:", tostring(err)) end
 
-    return flags, currentDayStreak(reading_days), weekdays
+    return flags, currentDayStreak(reading_days), weekdays, weekday_indices, dates[7]
 end
 
 local function currentBookFile(ui)
@@ -155,17 +159,125 @@ function StreakScreen:getSize()
     return Geom:new{ w = self.width, h = self.height }
 end
 
+local StreakContent = Widget:extend{}
+
+function StreakContent:getSize()
+    return Geom:new{ w = self.panel_width, h = self.panel_height }
+end
+
+local function streakCaption(streak, is_today_read, icon)
+    local text = tostring(streak) .. (streak == 1 and " day streak" or " days streak")
+    if not is_today_read then return text end
+    local icon_text = icon == "checkmark" and "✓" or "🔥"
+    return icon_text .. " " .. text
+end
+
+function StreakContent:paintTo(target, x, y)
+    self.dimen = Geom:new{ x = x, y = y, w = self.panel_width, h = self.panel_height }
+    local meter_x = x + math.floor((self.panel_width - self.meter_width) / 2)
+    local label_y = y + self.padding_y
+
+    for i = 1, 7 do
+        local day_x = meter_x + (i - 1) * (self.day_size + self.day_gap)
+        local label_size = self.weekday_labels[i]:getSize()
+        local day_color
+        if i == 7 then
+            day_color = Blitbuffer.gray(self.current_day_grey / 100)
+        elseif self.weekday_indices[i] == 1 or self.weekday_indices[i] == 7 then
+            day_color = Blitbuffer.gray(self.weekend_grey / 100)
+        else
+            day_color = self.foreground_color
+        end
+
+        target:paintRect(day_x, label_y, self.day_size, self.label_height, self.card_color)
+        self.weekday_labels[i].fgcolor = day_color
+        self.weekday_labels[i]:paintTo(target,
+            day_x + math.floor((self.day_size - label_size.w) / 2),
+            label_y + math.floor((self.label_height - label_size.h) / 2))
+        local day_y = label_y + self.label_height + self.label_gap
+        target:paintRect(day_x, day_y, self.day_size, self.day_size, self.card_color)
+        target:paintBorder(day_x, day_y, self.day_size, self.day_size,
+            math.max(1, math.floor(self.day_size * 0.04)), day_color, self.day_radius)
+        local symbol = TextWidget:new{
+            text = self.flags[i] and "✓" or "–",
+            face = self.day_face,
+            bold = true,
+            fgcolor = day_color,
+        }
+        local symbol_size = symbol:getSize()
+        symbol:paintTo(target,
+            day_x + math.floor((self.day_size - symbol_size.w) / 2),
+            day_y + math.floor((self.day_size - symbol_size.h) / 2))
+        symbol:free()
+    end
+
+    local caption_y = y + self.padding_y + self.meter_height + self.caption_gap
+    local caption_x = x + self.padding_x
+    local caption_width = self.panel_width - 2 * self.padding_x
+    target:paintRect(caption_x, caption_y, caption_width, self.caption_height, self.card_color)
+    local caption = TextWidget:new{
+        text = streakCaption(self.streak, self.flags[7], self.streak_icon),
+        face = self.streak_face,
+        bold = true,
+        fgcolor = self.foreground_color,
+    }
+    local caption_size = caption:getSize()
+    caption:paintTo(target,
+        x + math.floor((self.panel_width - caption_size.w) / 2), caption_y)
+    caption:free()
+    local meter_left = math.floor((self.panel_width - self.meter_width) / 2)
+    local refresh_left = math.min(meter_left, self.padding_x)
+    local refresh_right = math.max(meter_left + self.meter_width, self.panel_width - self.padding_x)
+    self.refresh_dimen = Geom:new{
+        x = x + refresh_left,
+        y = label_y,
+        w = refresh_right - refresh_left,
+        h = self.meter_height + self.caption_gap + self.caption_height,
+    }
+end
+
+function StreakContent:onCloseWidget()
+    for _, label in ipairs(self.weekday_labels or {}) do
+        label:free()
+    end
+end
+
+function StreakScreen:updateStreakData(flags, streak, weekdays, weekday_indices, today_date)
+    self.today_date = today_date
+    self.content_widget.flags = flags
+    self.content_widget.streak = streak
+    self.content_widget.weekdays = weekdays
+    self.content_widget.weekday_indices = weekday_indices
+    for i = 1, 7 do
+        self.content_widget.weekday_labels[i]:setText(weekdays[i])
+    end
+end
+
+function StreakScreen:refreshStreakContent()
+    local content = self.content_widget
+    if not content or not content.dimen then return end
+    UIManager:widgetRepaint(content, content.dimen.x, content.dimen.y)
+    UIManager:setDirty(nil, "ui", content.refresh_dimen)
+end
+
 function StreakScreen:paintTo(target, x, y)
     self.dimen = Geom:new{ x = x, y = y, w = self.width, h = self.height }
     local is_dark = Screen.night_mode
-    local card_color = is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
-    local foreground_color = is_dark and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
     local background_color = readSetting("background_color", DEFAULT_BACKGROUND_COLOR)
     if background_color ~= "white" then background_color = DEFAULT_BACKGROUND_COLOR end
+    local background_value = background_color == "white" and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+    local card_type = readSetting("card_type", DEFAULT_CARD_TYPE)
+    if card_type ~= "inline" then card_type = DEFAULT_CARD_TYPE end
+    local card_color = card_type == "inline" and background_value
+        or (is_dark and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE)
+    local foreground_color = card_color == Blitbuffer.COLOR_BLACK
+        and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
     target:paintRect(x, y, self.width, self.height,
-        background_color == "white" and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK)
+        background_value)
 
-    local streak_text = tostring(self.streak) .. (self.streak == 1 and " day streak" or " days streak")
+    local streak_icon = readSetting("streak_icon", DEFAULT_STREAK_ICON)
+    if streak_icon ~= "checkmark" then streak_icon = DEFAULT_STREAK_ICON end
+    local streak_text = streakCaption(self.streak, self.flags[7], streak_icon)
     local day_font_size = readNumberSetting("day_font_size", DEFAULT_DAY_FONT_SIZE, 8, 48)
     local streak_font_size = readNumberSetting("streak_font_size", DEFAULT_STREAK_FONT_SIZE, 8, 48)
     local face = Font:getFace("infofont", day_font_size)
@@ -177,29 +289,15 @@ function StreakScreen:paintTo(target, x, y)
     local card_padding_x = readNumberSetting("card_padding_x", pad, 0, 200)
     local card_padding_y = readNumberSetting("card_padding_y", pad, 0, 200)
     local day_gap = readNumberSetting("day_gap", DEFAULT_DAY_GAP, 0, 50)
-    local day_style = readSetting("day_style", DEFAULT_DAY_STYLE)
-    if day_style ~= "outlined" then day_style = DEFAULT_DAY_STYLE end
     local day_radius_setting = readNumberSetting("day_radius", DEFAULT_DAY_RADIUS, 0, 100)
     local card_radius_setting = readNumberSetting("card_radius", DEFAULT_CARD_RADIUS, 0, 100)
     local card_border = readNumberSetting("card_border", DEFAULT_CARD_BORDER, 0, 10)
     local card_position = readSetting("card_position", DEFAULT_CARD_POSITION)
     if card_position ~= "top" then card_position = "bottom" end
-    local card_type = readSetting("card_type", DEFAULT_CARD_TYPE)
-    if card_type ~= "inline" then card_type = DEFAULT_CARD_TYPE end
-    local symbols = {}
-    local symbol_height = 0
     local weekday_labels = {}
+    local weekday_indices = {}
     local weekday_label_height = 0
     for i = 1, 7 do
-        local symbol_color = day_style == "outlined" and foreground_color or card_color
-        symbols[i] = TextWidget:new{
-            text = self.flags[i] and "✓" or "–",
-            face = face,
-            bold = true,
-            fgcolor = symbol_color,
-        }
-        local symbol_size = symbols[i]:getSize()
-        symbol_height = math.max(symbol_height, symbol_size.h)
         weekday_labels[i] = TextWidget:new{
             text = self.weekdays[i],
             face = weekday_face,
@@ -208,7 +306,11 @@ function StreakScreen:paintTo(target, x, y)
         }
         local label_size = weekday_labels[i]:getSize()
         weekday_label_height = math.max(weekday_label_height, label_size.h)
+        weekday_indices[i] = self.weekday_indices[i]
     end
+    local day_sample = TextWidget:new{ text = "✓", face = face, bold = true }
+    local symbol_height = day_sample:getSize().h
+    day_sample:free()
     local max_day_size = math.floor((self.width - 2 * pad - 6 * day_gap) / 7)
     local day_size = math.max(1, math.min(math.max(24, symbol_height + 8), max_day_size))
     local meter_width = 7 * day_size + 6 * day_gap
@@ -252,43 +354,49 @@ function StreakScreen:paintTo(target, x, y)
             scaled_cover:free()
         end
     end
-    local card_radius = math.min(card_radius_setting, math.floor(math.min(panel_w, panel_h) / 2))
+    local card_radius = card_type == "inline" and 0
+        or math.min(card_radius_setting, math.floor(math.min(panel_w, panel_h) / 2))
     target:paintRoundedRect(panel_x, panel_y, panel_w, panel_h, card_color, card_radius)
     if card_type ~= "inline" and card_border > 0 then
         target:paintBorder(panel_x, panel_y, panel_w, panel_h,
             card_border, foreground_color, card_radius)
     end
-    local meter_x = x + math.floor((self.width - meter_width) / 2)
-    for i = 1, 7 do
-        local day_x = meter_x + (i - 1) * (day_size + day_gap)
-        local label_y = panel_y + card_padding_y
-        local label_size = weekday_labels[i]:getSize()
-        weekday_labels[i]:paintTo(target,
-            day_x + math.floor((day_size - label_size.w) / 2),
-            label_y + math.floor((weekday_label_height - label_size.h) / 2))
-        weekday_labels[i]:free()
-        local day_y = label_y + weekday_label_height + weekday_label_gap
-        local day_radius = math.min(day_radius_setting, math.floor(day_size / 2))
-        if day_style == "outlined" then
-            local border_size = math.max(1, math.floor(day_size * 0.04))
-            target:paintBorder(day_x, day_y, day_size, day_size,
-                border_size, foreground_color, day_radius)
-        else
-            target:paintRoundedRect(day_x, day_y, day_size, day_size,
-                foreground_color, day_radius)
-        end
-        local symbol_size = symbols[i]:getSize()
-        symbols[i]:paintTo(target,
-            day_x + math.floor((day_size - symbol_size.w) / 2),
-            day_y + math.floor((day_size - symbol_size.h) / 2))
-        symbols[i]:free()
-    end
-    caption:paintTo(target, x + math.floor((self.width - caption_size.w) / 2),
-        panel_y + card_padding_y + meter_height + gap)
+    self.content_widget = StreakContent:new{
+        flags = self.flags,
+        weekdays = self.weekdays,
+        weekday_indices = weekday_indices,
+        streak = self.streak,
+        streak_icon = streak_icon,
+        panel_width = panel_w,
+        panel_height = panel_h,
+        meter_width = meter_width,
+        meter_height = meter_height,
+        day_size = day_size,
+        day_gap = day_gap,
+        day_radius = math.min(day_radius_setting, math.floor(day_size / 2)),
+        label_height = weekday_label_height,
+        label_gap = weekday_label_gap,
+        padding_x = card_padding_x,
+        padding_y = card_padding_y,
+        caption_gap = gap,
+        caption_height = caption_size.h,
+        card_color = card_color,
+        foreground_color = foreground_color,
+        day_face = face,
+        streak_face = streak_face,
+        weekday_labels = weekday_labels,
+        weekend_grey = readNumberSetting("weekend_grey", DEFAULT_WEEKEND_GREY, 0, 100),
+        current_day_grey = readNumberSetting("current_day_grey", DEFAULT_CURRENT_DAY_GREY, 0, 100),
+    }
+    self.content_widget:paintTo(target, panel_x, panel_y)
     caption:free()
 end
 
 function StreakScreen:onCloseWidget()
+    if self.content_widget then
+        self.content_widget:onCloseWidget()
+        self.content_widget = nil
+    end
     if self.cover then
         pcall(function() self.cover:free() end)
         self.cover = nil
@@ -351,29 +459,6 @@ end
 
 local function createStreakSettingsMenuItems()
     return {
-        {
-            text = _("Day streak style"),
-            sub_item_table = {
-                {
-                    text = _("Filled"),
-                    checked_func = function()
-                        return readSetting("day_style", DEFAULT_DAY_STYLE) == "filled"
-                    end,
-                    callback = function()
-                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_style", "filled")
-                    end,
-                },
-                {
-                    text = _("Outlined"),
-                    checked_func = function()
-                        return readSetting("day_style", DEFAULT_DAY_STYLE) == "outlined"
-                    end,
-                    callback = function()
-                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "day_style", "outlined")
-                    end,
-                },
-            },
-        },
         {
             text = _("Day streak corner radius"),
             keep_menu_open = true,
@@ -605,6 +690,71 @@ local function createStreakSettingsMenuItems()
                 })
             end,
         },
+        {
+            text = _("Weekend color"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Weekend gray percentage"),
+                    info_text = _("Gray level for Saturday and Sunday day boxes."),
+                    value = readNumberSetting("weekend_grey", DEFAULT_WEEKEND_GREY, 0, 100),
+                    value_min = 0,
+                    value_max = 100,
+                    value_step = 1,
+                    value_hold_step = 5,
+                    unit = "%",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "weekend_grey", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
+        },
+        {
+            text = _("Current day color"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local SpinWidget = require("ui/widget/spinwidget")
+                UIManager:show(SpinWidget:new{
+                    title_text = _("Current day gray percentage"),
+                    info_text = _("Gray level for today's day box."),
+                    value = readNumberSetting("current_day_grey", DEFAULT_CURRENT_DAY_GREY, 0, 100),
+                    value_min = 0,
+                    value_max = 100,
+                    value_step = 1,
+                    value_hold_step = 5,
+                    unit = "%",
+                    callback = function(spin)
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "current_day_grey", spin.value)
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end,
+        },
+        {
+            text = _("Streak icon"),
+            sub_item_table = {
+                {
+                    text = _("Fire"),
+                    checked_func = function()
+                        return readSetting("streak_icon", DEFAULT_STREAK_ICON) == "fire"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "streak_icon", "fire")
+                    end,
+                },
+                {
+                    text = _("Checkmark"),
+                    checked_func = function()
+                        return readSetting("streak_icon", DEFAULT_STREAK_ICON) == "checkmark"
+                    end,
+                    callback = function()
+                        G_reader_settings:saveSetting(SETTINGS_PREFIX .. "streak_icon", "checkmark")
+                    end,
+                },
+            },
+        },
     }
 end
 
@@ -697,21 +847,61 @@ function StreakSleepScreen:onToggleStreakSleepScreen()
     return true
 end
 
+local function secondsUntilDailyContentRefresh()
+    local now = os.time()
+    local date = os.date("*t", now)
+    local target = os.time{
+        year = date.year, month = date.month, day = date.day,
+        hour = 0, min = 1, sec = 0,
+    }
+    if target <= now then
+        target = os.time{
+            year = date.year, month = date.month, day = date.day + 1,
+            hour = 0, min = 1, sec = 0,
+        }
+    end
+    return math.max(1, os.difftime(target, now))
+end
+
+function StreakSleepScreen:_refreshStreakContent()
+    local screen = self._screen
+    if not screen or screen.today_date == os.date("%Y-%m-%d") then return end
+    local flags, streak, weekdays, weekday_indices, today_date = readWeek(self.ui)
+    screen:updateStreakData(flags, streak, weekdays, weekday_indices, today_date)
+    screen:refreshStreakContent()
+end
+
+function StreakSleepScreen:_scheduleDailyContentRefresh()
+    if not self._screen then return end
+    if self._daily_refresh_action then
+        UIManager:unschedule(self._daily_refresh_action)
+    else
+        self._daily_refresh_action = function()
+            if not self._screen then return end
+            self:_refreshStreakContent()
+            self:_scheduleDailyContentRefresh()
+        end
+    end
+    UIManager:scheduleIn(secondsUntilDailyContentRefresh(), self._daily_refresh_action)
+end
+
 function StreakSleepScreen:onSuspend()
     if G_reader_settings:readSetting(SETTING) ~= SCREEN_TYPE or self._screen then return end
     if Device:hasEinkScreen() then
         Screen:clear()
         Screen:refreshFull(0, 0, Screen:getWidth(), Screen:getHeight())
     end
-    local flags, streak, weekdays = readWeek(self.ui)
+    local flags, streak, weekdays, weekday_indices, today_date = readWeek(self.ui)
     local cover = loadCover(self.ui)
     self._screen = StreakScreen:new{
-        flags = flags, streak = streak, weekdays = weekdays, cover = cover,
+        flags = flags, streak = streak, weekdays = weekdays,
+        weekday_indices = weekday_indices, today_date = today_date, cover = cover,
         width = Screen:getWidth(), height = Screen:getHeight(),
     }
     UIManager:show(self._screen, "full")
     raiseCoreWidgets()
     UIManager:forceRePaint()
+    self:_scheduleDailyContentRefresh()
     local Screensaver = require("ui/screensaver")
     Screensaver._streaksleepscreen_close = function() self:_closeScreen() end
 end
@@ -719,6 +909,10 @@ end
 function StreakSleepScreen:_closeScreen()
     local screen = self._screen
     self._screen = nil
+    if self._daily_refresh_action then
+        UIManager:unschedule(self._daily_refresh_action)
+        self._daily_refresh_action = nil
+    end
     local Screensaver = require("ui/screensaver")
     Screensaver._streaksleepscreen_close = nil
     if screen then pcall(function() UIManager:close(screen) end) end
@@ -729,6 +923,9 @@ function StreakSleepScreen:onResume()
     if self._screen and not (Screensaver.screensaver_widget or Screensaver.screensaver_lock_widget
             or Screensaver.delayed_close) then
         self:_closeScreen()
+    elseif self._screen then
+        self:_refreshStreakContent()
+        self:_scheduleDailyContentRefresh()
     end
 end
 
