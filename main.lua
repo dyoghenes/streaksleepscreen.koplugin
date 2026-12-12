@@ -201,7 +201,7 @@ function StreakContent:paintTo(target, x, y)
             day_x + math.floor((self.day_size - label_size.w) / 2),
             label_y + math.floor((self.label_height - label_size.h) / 2))
         local day_y = label_y + self.label_height + self.label_gap
-        target:paintRect(day_x, day_y, self.day_size, self.day_size, day_fill)
+        target:paintRoundedRect(day_x, day_y, self.day_size, self.day_size, day_fill, self.day_radius)
         target:paintBorder(day_x, day_y, self.day_size, self.day_size,
             math.max(1, math.floor(self.day_size * 0.04)), day_color, self.day_radius)
         local symbol = TextWidget:new{
