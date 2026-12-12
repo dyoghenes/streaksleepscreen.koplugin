@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Use weekend and current-day gray percentages for day-box fills, with white outlines and symbols at 50% gray and above.
 - Update only the streak content at 00:01 local time and catch up when resuming.
 - Add weekend/current-day gray levels and an optional fire or checkmark streak icon.
 - Keep day boxes outlined and force inline cards to square corners with the cover background.

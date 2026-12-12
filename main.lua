@@ -180,22 +180,28 @@ function StreakContent:paintTo(target, x, y)
     for i = 1, 7 do
         local day_x = meter_x + (i - 1) * (self.day_size + self.day_gap)
         local label_size = self.weekday_labels[i]:getSize()
-        local day_color
+        local day_fill = self.card_color
+        local day_color = self.foreground_color
+        local grey_percentage
         if i == 7 then
-            day_color = Blitbuffer.gray(self.current_day_grey / 100)
+            grey_percentage = self.current_day_grey
         elseif self.weekday_indices[i] == 1 or self.weekday_indices[i] == 7 then
-            day_color = Blitbuffer.gray(self.weekend_grey / 100)
-        else
-            day_color = self.foreground_color
+            grey_percentage = self.weekend_grey
+        end
+        if grey_percentage then
+            day_fill = Blitbuffer.gray(grey_percentage / 100)
+            if grey_percentage >= 50 then
+                day_color = Blitbuffer.COLOR_WHITE
+            end
         end
 
         target:paintRect(day_x, label_y, self.day_size, self.label_height, self.card_color)
-        self.weekday_labels[i].fgcolor = day_color
+        self.weekday_labels[i].fgcolor = self.foreground_color
         self.weekday_labels[i]:paintTo(target,
             day_x + math.floor((self.day_size - label_size.w) / 2),
             label_y + math.floor((self.label_height - label_size.h) / 2))
         local day_y = label_y + self.label_height + self.label_gap
-        target:paintRect(day_x, day_y, self.day_size, self.day_size, self.card_color)
+        target:paintRoundedRect(day_x, day_y, self.day_size, self.day_size, day_fill, self.day_radius)
         target:paintBorder(day_x, day_y, self.day_size, self.day_size,
             math.max(1, math.floor(self.day_size * 0.04)), day_color, self.day_radius)
         local symbol = TextWidget:new{
